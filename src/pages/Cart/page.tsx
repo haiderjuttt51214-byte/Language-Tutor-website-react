@@ -2,10 +2,87 @@ import { useState } from 'react';
 import Navbar from '../../components/Navbar/page';
 import Footer from '../../components/Footer/page';
 
-const cartItems = [
-  { id: 1, language: 'English', level: 'Advanced', tutor: 'Ms. Sara Al-Farsi', price: 49, flag: '🇬🇧', sessions: 8 },
-  { id: 2, language: 'Arabic', level: 'Intermediate', tutor: 'Mr. Khalid Hassan', price: 39, flag: '🇸🇦', sessions: 6 },
-  { id: 3, language: 'Mandarin', level: 'Beginner', tutor: 'Ms. Li Wei', price: 44, flag: '🇨🇳', sessions: 4 },
+interface CartItem {
+  id: number;
+  language: string;
+  level: string;
+  tutor: string;
+  price: number;
+  originalPrice: number;
+  flag: string;
+  sessions: number;
+  duration: string;
+  rating: number;
+  students: number;
+  description: string;
+  features: string[];
+  category: string;
+}
+
+interface PaymentMethod {
+  id: string;
+  type: 'card' | 'paypal' | 'apple' | 'google';
+  name: string;
+  icon: string;
+  details?: string;
+}
+
+const cartItems: CartItem[] = [
+  { 
+    id: 1, 
+    language: 'English', 
+    level: 'Advanced', 
+    tutor: 'Ms. Sara Al-Farsi', 
+    price: 49, 
+    originalPrice: 69,
+    flag: '🇬🇧', 
+    sessions: 8,
+    duration: '12 weeks',
+    rating: 4.9,
+    students: 1250,
+    description: 'Master advanced English conversation, business communication, and academic writing.',
+    features: ['Live 1-on-1 sessions', 'Homework assignments', 'Progress tracking', 'Certificate'],
+    category: 'Business English'
+  },
+  { 
+    id: 2, 
+    language: 'Arabic', 
+    level: 'Intermediate', 
+    tutor: 'Mr. Khalid Hassan', 
+    price: 39, 
+    originalPrice: 55,
+    flag: '🇸🇦', 
+    sessions: 6,
+    duration: '10 weeks',
+    rating: 4.7,
+    students: 890,
+    description: 'Develop intermediate Arabic skills with focus on Modern Standard Arabic and conversation.',
+    features: ['Interactive lessons', 'Cultural insights', 'Speaking practice', 'Writing exercises'],
+    category: 'Conversational Arabic'
+  },
+  { 
+    id: 3, 
+    language: 'Mandarin', 
+    level: 'Beginner', 
+    tutor: 'Ms. Li Wei', 
+    price: 44, 
+    originalPrice: 60,
+    flag: '🇨🇳', 
+    sessions: 4,
+    duration: '8 weeks',
+    rating: 4.8,
+    students: 2100,
+    description: 'Start your Mandarin journey with pinyin, basic characters, and essential phrases.',
+    features: ['Pinyin mastery', 'Character writing', 'Tone practice', 'Cultural context'],
+    category: 'Beginner Chinese'
+  },
+];
+
+const paymentMethods: PaymentMethod[] = [
+  { id: 'card', type: 'card', name: 'Credit/Debit Card', icon: '💳', details: 'Visa, Mastercard, Amex' },
+  { id: 'paypal', type: 'paypal', name: 'PayPal', icon: '🅿️', details: 'Pay with your PayPal account' },
+  { id: 'apple', type: 'apple', name: 'Apple Pay', icon: '🍎', details: 'Touch ID or Face ID' },
+  { id: 'google', type: 'google', name: 'Google Pay', icon: '🔵', details: 'Pay with Google' },
 ];
 
 export default function Cart() {
@@ -14,19 +91,65 @@ export default function Cart() {
   const [discount, setDiscount] = useState(0);
   const [couponMsg, setCouponMsg] = useState('');
   const [checkedOut, setCheckedOut] = useState(false);
+  const [selectedPayment, setSelectedPayment] = useState('card');
+  const [showPaymentForm, setShowPaymentForm] = useState(false);
+  const [quantities, setQuantities] = useState<{[key: number]: number}>({});
+  const [savedItems, setSavedItems] = useState<CartItem[]>([]);
+  const [showSaved, setShowSaved] = useState(false);
 
-  const subtotal = items.reduce((a, i) => a + i.price, 0);
-  const total = subtotal - discount;
+  // Initialize quantities
+  useState(() => {
+    const initialQuantities: {[key: number]: number} = {};
+    items.forEach(item => {
+      initialQuantities[item.id] = 1;
+    });
+    setQuantities(initialQuantities);
+  });
+
+  const subtotal = items.reduce((a, i) => a + (i.price * (quantities[i.id] || 1)), 0);
+  const savings = items.reduce((a, i) => a + ((i.originalPrice - i.price) * (quantities[i.id] || 1)), 0);
+  const tax = Math.round(subtotal * 0.08); // 8% tax
+  const total = subtotal - discount + tax;
 
   function removeItem(id: number) {
-    setItems(prev => prev.filter(i => i.id !== id));
+    const itemToRemove = items.find(item => item.id === id);
+    if (itemToRemove) {
+      setSavedItems(prev => [...prev, itemToRemove]);
+      setItems(prev => prev.filter(i => i.id !== id));
+      setQuantities(prev => {
+        const newQuantities = { ...prev };
+        delete newQuantities[id];
+        return newQuantities;
+      });
+    }
+  }
+
+  function updateQuantity(id: number, newQuantity: number) {
+    if (newQuantity > 0 && newQuantity <= 5) {
+      setQuantities(prev => ({ ...prev, [id]: newQuantity }));
+    }
+  }
+
+  function moveToCart(item: CartItem) {
+    setItems(prev => [...prev, item]);
+    setSavedItems(prev => prev.filter(i => i.id !== item.id));
+    setQuantities(prev => ({ ...prev, [item.id]: 1 }));
   }
 
   function applyCoupon() {
-    if (coupon.trim().toUpperCase() === 'LEARN10') {
+    const upperCoupon = coupon.trim().toUpperCase();
+    if (upperCoupon === 'LEARN10') {
       const d = Math.round(subtotal * 0.1);
       setDiscount(d);
       setCouponMsg(`✅ Coupon applied! You save $${d}.`);
+    } else if (upperCoupon === 'STUDENT20') {
+      const d = Math.round(subtotal * 0.2);
+      setDiscount(d);
+      setCouponMsg(`✅ Student discount applied! You save $${d}.`);
+    } else if (upperCoupon === 'FIRST50') {
+      const d = Math.round(subtotal * 0.5);
+      setDiscount(d);
+      setCouponMsg(`✅ First-time buyer discount! You save $${d}.`);
     } else {
       setCouponMsg('❌ Invalid coupon code.');
       setDiscount(0);
@@ -34,8 +157,21 @@ export default function Cart() {
   }
 
   function handleCheckout() {
+    if (items.length === 0) return;
+    setShowPaymentForm(true);
+  }
+
+  function processPayment() {
     setCheckedOut(true);
-    setTimeout(() => { setCheckedOut(false); setItems([]); }, 3000);
+    setShowPaymentForm(false);
+    setTimeout(() => { 
+      setCheckedOut(false); 
+      setItems([]); 
+      setQuantities({});
+      setDiscount(0);
+      setCoupon('');
+      setCouponMsg('');
+    }, 4000);
   }
 
   return (
@@ -132,11 +268,16 @@ export default function Cart() {
             <button
               onClick={handleCheckout}
               disabled={items.length === 0}
-              className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-200 dark:hover:shadow-blue-900 text-sm"
+              className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 disabled:from-gray-300 disabled:to-gray-400 disabled:cursor-not-allowed text-white font-bold py-4 rounded-xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg text-sm mb-4"
             >
-              Proceed to Checkout
+              {items.length === 0 ? 'Cart is Empty' : 'Proceed to Checkout'}
             </button>
-            <p className="text-xs text-slate-400 dark:text-slate-400 text-center mt-4">🔒 Secure checkout · Cancel anytime</p>
+            
+            <div className="text-center space-y-2">
+              <p className="text-xs text-gray-500 dark:text-gray-400">🔒 Secure 256-bit SSL encryption</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">💰 30-day money-back guarantee</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">📱 Instant access on all devices</p>
+            </div>
           </div>
         </div>
       </section>
